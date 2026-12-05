@@ -1,69 +1,219 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  formatEth,
+  fetchListings,
+  marketplaceWrite,
+  readProvider,
+  type Listing,
+} from "@/lib/contracts";
+import type { NftMetadata } from "@/lib/nft";
+import { NftCard } from "@/components/NftCard";
+import { Button, Label, TxStatus } from "@/components/ui";
+import { useTx } from "@/lib/useTx";
+import { shortAddress, useWallet } from "@/lib/wallet";
+
+interface ListingView extends Listing {
+  metadata: NftMetadata;
+}
+
+export default function MarketplacePage() {
+  const wallet = useWallet();
+  const [listings, setListings] = useState<ListingView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [balance, setBalance] = useState<bigint | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const lastLoadRef = useRef(0);
+
+  const reload = useCallback(() => {
+    lastLoadRef.current = Date.now();
+    fetchListings()
+      .then((result) => {
+        setListings(result);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        setError(
+          `Cannot reach the Hardhat node at 127.0.0.1:8545 — is it running? (${e instanceof Error ? e.message : String(e)})`,
+        );
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    reload();
+  }, [reload, reloadKey]);
+
+  // live refresh when new blocks arrive (i.e. whenever someone transacts)
+  useEffect(() => {
+    const listener = () => {
+      if (Date.now() - lastLoadRef.current < 1_000) return;
+      reload();
+    };
+    readProvider.on("block", listener);
+    return () => {
+      readProvider.off("block", listener);
+    };
+  }, [reload]);
+
+  useEffect(() => {
+    const address = wallet.address;
+    if (!address) return;
+    let cancelled = false;
+    readProvider
+      .getBalance(address)
+      .then((b) => {
+        if (!cancelled) setBalance(b);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [wallet.address, reloadKey]);
+
+  const canBuy = wallet.status === "connected" && !wallet.onWrongNetwork;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-8">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            Active listings
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-1 text-sm text-muted">
+            Fixed-price sales in ETH · escrowed by the marketplace contract
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <Button variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>
+          Refresh
+        </Button>
+      </div>
+
+      {error ? (
+        <div className="flex flex-col items-start gap-3 rounded-md border border-danger/30 bg-danger/5 p-6">
+          <p className="text-sm text-danger">{error}</p>
+          <Button variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+            Retry
+          </Button>
         </div>
-      </main>
+      ) : loading ? (
+        <ListingGridSkeleton />
+      ) : listings.length === 0 ? (
+        <div className="flex flex-col items-center gap-4 rounded-md border border-dashed border-line py-20 text-center">
+          <p className="text-lg font-medium">No listings yet</p>
+          <p className="max-w-sm text-sm text-muted">
+            Mint a gradient on the My NFTs page and list it for sale to seed the
+            market.
+          </p>
+          <Link href="/my">
+            <Button>Mint an NFT</Button>
+          </Link>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {listings.map((listing) => (
+            <ListingCard
+              key={listing.tokenId.toString()}
+              listing={listing}
+              canBuy={canBuy}
+              buyerBalance={balance}
+              onSold={() => setReloadKey((k) => k + 1)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ListingCard({
+  listing,
+  canBuy,
+  buyerBalance,
+  onSold,
+}: {
+  listing: ListingView;
+  canBuy: boolean;
+  buyerBalance: bigint | null;
+  onSold: () => void;
+}) {
+  const wallet = useWallet();
+  const { state, run } = useTx();
+  const isOwnListing = wallet.address !== null && wallet.address === listing.seller;
+  const insufficient =
+    buyerBalance !== null && buyerBalance < listing.price && !isOwnListing;
+
+  const buy = async () => {
+    const signer = await wallet.getSigner();
+    await run(
+      [
+        {
+          label: `Buying #${listing.tokenId.toString()}`,
+          fn: () =>
+            marketplaceWrite(signer).buy(listing.tokenId, { value: listing.price }),
+        },
+      ],
+      onSold,
+    );
+  };
+
+  return (
+    <NftCard
+      tokenId={listing.tokenId}
+      metadata={listing.metadata}
+      footer={
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-lg font-semibold text-foreground">
+              {formatEth(listing.price)} ETH
+            </span>
+            <Label>seller {shortAddress(listing.seller)}</Label>
+          </div>
+          {isOwnListing ? (
+            <Link href="/my">
+              <Button variant="outline" className="w-full">
+                Manage listing
+              </Button>
+            </Link>
+          ) : !canBuy ? (
+            <Button className="w-full" disabled>
+              Connect wallet to buy
+            </Button>
+          ) : (
+            <Button
+              className="w-full"
+              loading={state.status === "pending"}
+              disabled={insufficient}
+              onClick={() => void buy()}
+            >
+              {insufficient ? "Insufficient balance" : "Buy"}
+            </Button>
+          )}
+          <TxStatus state={state} />
+        </div>
+      }
+    />
+  );
+}
+
+function ListingGridSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {Array.from({ length: 3 }, (_, i) => (
+        <div
+          key={i}
+          className="flex animate-pulse flex-col overflow-hidden rounded-md border border-line"
+        >
+          <div className="aspect-square w-full bg-black/[0.04] dark:bg-white/[0.06]" />
+          <div className="flex flex-col gap-3 p-4">
+            <div className="h-5 w-2/3 rounded bg-black/[0.06] dark:bg-white/[0.08]" />
+            <div className="h-9 w-full rounded bg-black/[0.06] dark:bg-white/[0.08]" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
