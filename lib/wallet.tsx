@@ -12,6 +12,7 @@ import {
 } from "react";
 import { BrowserProvider, type Eip1193Provider, type JsonRpcSigner } from "ethers";
 import { CHAIN_ID } from "./contracts.generated";
+import { useHydrated } from "./useHydrated";
 
 /** The raw injected provider with the EIP-1193 event surface we need. */
 interface InjectedProvider extends Eip1193Provider {
@@ -61,7 +62,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [chainId, setChainId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const hasProvider = typeof window !== "undefined" && window.ethereum !== undefined;
+  // `window.ethereum` only exists in the browser; gating on hydration keeps
+  // the server HTML and the first client render identical.
+  const hydrated = useHydrated();
+  const hasProvider =
+    hydrated && typeof window !== "undefined" && window.ethereum !== undefined;
 
   const getEthereum = useCallback((): InjectedProvider | null => {
     if (typeof window === "undefined") return null;

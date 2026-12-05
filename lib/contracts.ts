@@ -85,25 +85,47 @@ export async function fetchListings(): Promise<(Listing & { metadata: NftMetadat
   return withMetadata;
 }
 
-/** The tokens owned by an address (ERC-721 Enumerable) with their metadata. */
+/**
+ * The tokens a user holds plus the tokens they are selling, with metadata.
+ *
+ * Listed tokens are escrowed by the marketplace, so they no longer show up in
+ * `balanceOf`. They must be read from the marketplace's active listings and
+ * merged in — otherwise sellers could never see (or cancel/update) their own
+ * listings.
+ */
 export async function fetchOwnedTokens(address: string): Promise<OwnedToken[]> {
-  const balance = (await nftRead.balanceOf(address)) as bigint;
-  const count = Number(balance);
-  const tokenIds = await Promise.all(
-    Array.from({ length: count }, (_, i) =>
+  const [balance, listedIds] = await Promise.all([
+    nftRead.balanceOf(address) as Promise<bigint>,
+    marketplaceRead.getListedTokenIds() as Promise<bigint[]>,
+  ]);
+
+  // tokens held directly in the wallet (never listed: listings are escrowed)
+  const heldIds = (await Promise.all(
+    Array.from({ length: Number(balance) }, (_, i) =>
       nftRead.tokenOfOwnerByIndex(address, BigInt(i)),
     ),
-  ) as bigint[];
+  )) as bigint[];
 
-  const [metadataList, listingList] = await Promise.all([
-    Promise.all(tokenIds.map((id) => fetchTokenMetadata(id))),
-    Promise.all(tokenIds.map((id) => fetchListing(id))),
-  ]);
+  // active listings created by this address (the token is held by the market)
+  const listings = await Promise.all(listedIds.map((id) => fetchListing(id)));
+  const myListings = listings.filter(
+    (l): l is Listing =>
+      l !== null && l.seller.toLowerCase() === address.toLowerCase(),
+  );
+
+  const listingByToken = new Map(myListings.map((l) => [l.tokenId.toString(), l]));
+
+  // merge + dedupe, sorted for a stable grid
+  const tokenIds = [...new Set([...heldIds, ...myListings.map((l) => l.tokenId)])].sort(
+    (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+  );
+
+  const metadataList = await Promise.all(tokenIds.map((id) => fetchTokenMetadata(id)));
 
   return tokenIds.map((tokenId, i) => ({
     tokenId,
     metadata: metadataList[i],
-    listing: listingList[i],
+    listing: listingByToken.get(tokenId.toString()) ?? null,
   }));
 }
 

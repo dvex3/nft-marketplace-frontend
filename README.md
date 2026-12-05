@@ -39,7 +39,7 @@ pnpm lint
 
 ```
 app/page.tsx                  marketplace grid (active listings, buy)
-app/my/page.tsx               mint + owned tokens (list / update / cancel)
+app/my/page.tsx               mint + your listings (update/cancel) + held tokens (list)
 components/                   Header, NftCard, ui primitives
 lib/contracts.generated.ts    AUTO-GENERATED addresses + ABIs (from hardhat)
 lib/contracts.ts              ethers contract bindings + read helpers

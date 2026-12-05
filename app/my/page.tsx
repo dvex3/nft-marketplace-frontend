@@ -97,54 +97,110 @@ function Collection({ address }: { address: string }) {
     };
   }, [reload]);
 
+  const listed = tokens.filter((t) => t.listing !== null);
+  const held = tokens.filter((t) => t.listing === null);
+  const onChanged = () => setReloadKey((k) => k + 1);
+
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
-      <MintSection onMinted={() => setReloadKey((k) => k + 1)} />
-
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 pt-12">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Your collection</h2>
-          <p className="mt-1 text-sm text-muted">
-            {tokens.length} token{tokens.length === 1 ? "" : "s"} · list, reprice or
-            cancel below
-          </p>
-        </div>
-        <Button variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>
-          Refresh
-        </Button>
-      </div>
+      <MintSection onMinted={onChanged} />
 
       {error ? (
-        <div className="flex flex-col items-start gap-3 rounded-md border border-danger/30 bg-danger/5 p-6">
+        <div className="mt-12 flex flex-col items-start gap-3 rounded-md border border-danger/30 bg-danger/5 p-6">
           <p className="text-sm text-danger">{error}</p>
           <Button variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
             Retry
           </Button>
         </div>
       ) : loading ? (
-        <p className="label-caps text-muted">Loading your tokens…</p>
+        <p className="label-caps mt-12 text-muted">Loading your tokens…</p>
       ) : tokens.length === 0 ? (
-        <div className="rounded-md border border-dashed border-line py-16 text-center">
+        <div className="mt-12 rounded-md border border-dashed border-line py-16 text-center">
           <p className="text-lg font-medium">No gradients yet</p>
           <p className="mt-1 text-sm text-muted">
             Mint your first one above — every seed is unique.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {tokens.map((token) => (
-            <NftCard
-              key={token.tokenId.toString()}
-              tokenId={token.tokenId}
-              metadata={token.metadata}
-              footer={
-                <TokenActions token={token} onChanged={() => setReloadKey((k) => k + 1)} />
-              }
-            />
-          ))}
-        </div>
+        <>
+          <Section
+            title="Listed for sale"
+            subtitle="Escrowed by the marketplace — update the price or cancel to get the NFT back"
+            count={listed.length}
+            empty="You have no active listings."
+            onRefresh={onChanged}
+          >
+            {listed.map((token) => (
+              <NftCard
+                key={token.tokenId.toString()}
+                tokenId={token.tokenId}
+                metadata={token.metadata}
+                footer={<TokenActions token={token} onChanged={onChanged} />}
+              />
+            ))}
+          </Section>
+
+          <Section
+            title="In your wallet"
+            subtitle="Put a gradient up for sale"
+            count={held.length}
+            empty="Everything you own is currently listed."
+            onRefresh={onChanged}
+          >
+            {held.map((token) => (
+              <NftCard
+                key={token.tokenId.toString()}
+                tokenId={token.tokenId}
+                metadata={token.metadata}
+                footer={<TokenActions token={token} onChanged={onChanged} />}
+              />
+            ))}
+          </Section>
+        </>
       )}
     </div>
+  );
+}
+
+function Section({
+  title,
+  subtitle,
+  count,
+  empty,
+  onRefresh,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  count: number;
+  empty: string;
+  onRefresh: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="pt-12">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-6">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            {title}
+            <span className="label-caps ml-2 align-middle text-muted">{count}</span>
+          </h2>
+          <p className="mt-1 text-sm text-muted">{subtitle}</p>
+        </div>
+        <Button variant="ghost" onClick={onRefresh}>
+          Refresh
+        </Button>
+      </div>
+      {count === 0 ? (
+        <div className="rounded-md border border-dashed border-line py-10 text-center">
+          <p className="text-sm text-muted">{empty}</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
