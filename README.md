@@ -1,6 +1,6 @@
 # Gradients — on-chain NFT marketplace frontend
 
-Next.js frontend for the Gradient NFT marketplace (see `../hardhat`).
+Next.js frontend for the Gradient NFT marketplace (see `../nft-marketplace-backend`).
 
 - `/` — active listings, buy with ETH
 - `/my` — mint a random gradient, list it for sale, update the price, cancel
@@ -14,7 +14,7 @@ writes are signed by your browser wallet (MetaMask) on chain 31337.
 
 ## Prerequisites
 
-1. Start the Hardhat node and deploy (from `../hardhat`):
+1. Start the Hardhat node and deploy (from `../nft-marketplace-backend`):
 
    ```bash
    pnpm hardhat node
@@ -41,7 +41,7 @@ pnpm lint
 app/page.tsx                  marketplace grid (active listings, buy)
 app/my/page.tsx               mint + your listings (update/cancel) + held tokens (list)
 components/                   Header, NftCard, ui primitives
-lib/contracts.generated.ts    AUTO-GENERATED addresses + ABIs (from hardhat)
+lib/contracts.generated.ts    AUTO-GENERATED addresses + ABIs (from nft-marketplace-backend)
 lib/contracts.ts              ethers contract bindings + read helpers
 lib/wallet.tsx                WalletProvider + useWallet (window.ethereum)
 lib/useTx.ts                  transaction-flow hook with inline status
